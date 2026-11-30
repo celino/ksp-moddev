@@ -7,10 +7,17 @@ what the tools in this image are for, and where a person still has to be in the 
 
 The pull request: [RoverScience-Continued#12](https://github.com/linuxgurugamer/RoverScience-Continued/pull/12).
 
+This is also how some of the tools came to be. The fix was first proved with a
+one-off headless test addon, and the exceptions were counted by hand. The next day
+that work started to become `moddev-logsummary` and `moddev-ab`, and the assistant
+ran the comparison again with them before I opened the pull request. The commands
+below show the flow with the tools.
+
 ## The symptom
 
-After a session of my career game, `Player.log` was huge. The first thing the
-assistant ran was the log summary (columns trimmed here):
+After a session of my career game, `Player.log` was huge. I asked the assistant to
+look at the log of that session. I wasn't looking for anything in this mod: it was
+a finding. Today one command shows it (columns trimmed here):
 
 ```sh
 moddev-logsummary Player-prev.log
@@ -89,12 +96,12 @@ with a null vessel. That's the test's doing, and the PR text says so.
 
 All of these were caught by a test or by my review before anything left my machine:
 
-- The first test addon used `FlightGlobals.ActiveVessel`, which stays null in a
-  headless game. The run "passed" without testing anything. It was fixed to fall
-  back to any loaded vessel and to log which one it used.
-- The first version of the log summary counted each of these exceptions twice
-  (KSP logs them twice) and reported 15,660. A count done by hand the day before
-  didn't match, which is how it was found.
+- The first test addon used `FlightGlobals.ActiveVessel` to fire the landing, but
+  in a headless game no vessel loads, so the first run got stuck in the test addon
+  itself. It was changed and run again.
+- The first version of the log summary counted every exception thrown inside an
+  event twice (KSP logs them twice) and reported 15,712 instead of 7,830. The count
+  done by hand the day before didn't match, which is how it was found.
 - The first headless runner linked to the game files instead of copying them. KSP
   opens its own files for writing, even the ones it only reads, so the game
   couldn't start from a read-only install.
@@ -111,9 +118,11 @@ goes out, the lines the assistant wrote included. In practice:
   public. The assistant drafts; I edit and send.
 - **Approving every commit.** The assistant shows the diff and the commit message
   and waits for my explicit OK, each time. Approving one commit doesn't approve the next.
-- **Testing by hand before committing.** Every feature or fix gets a manual test
-  first, whenever it can be tested by hand. The headless run proves the mechanism;
-  the manual test proves it works in a real game. The assistant writes the steps
+- **Testing by hand.** A manual test from a written script is what I prefer, and
+  this fix had one before the PR, but not every change gets one. The headless run
+  proves the mechanism; the manual test proves it works in a real game. Mods I fix
+  or make also go into my own career game, where I play them, and the log is
+  checked after each session. For a scripted test the assistant writes the steps
   and I follow them, marking each one ok, odd, broken or skipped. See
   [examples/test-roverscience-fix.md](examples/test-roverscience-fix.md) and
   `moddev-checklist`. The same goes for the Unity editor, which an AI shouldn't drive

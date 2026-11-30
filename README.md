@@ -243,7 +243,9 @@ never sleeps and has never once asked for snacks.
 
 1. **Flight plan.** We talk the plan over, and nothing gets built until I approve it.
 2. **Assembly.** The intern builds most of it and runs the automated checks.
-3. **Inspection.** I review every change and test it by hand, on a real KSP install.
+3. **Inspection.** I read all of it, most of it before it ships and the rest
+   afterwards. What can be tested automatically is; mods I fix or make also go into
+   my own career game, where I play them and the log is checked after each session.
    A few lines I had to write myself, because Claudinho just couldn't get them.
 4. **Repeat** 2 and 3 until every requirement I set is met. Only then do we launch.
 
@@ -263,8 +265,8 @@ Anything that still blows up on the pad is on me. Please report it in the
   Dockerfile and the scripts and only asked once whether the container would go
   faster with more boosters. He did convince Jeb, though, and it took a while to
   talk Jeb out of it.
-  Every line was reviewed and tested by Evandro, who is the one responsible for all
-  of it, mistakes included.
+  Evandro reads all of it and is the one responsible for all of it, mistakes
+  included.
 
 ## Licenses
 

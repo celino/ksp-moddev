@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `docs/ai-workflow.md` and README: the RoverScience story in the order it happened (hand count and a one-off test
+  addon first, the tools the next day), and what is read and tested as it actually is done
 - `templates/test-driver/`: flight steps `launch` (only Available, not inactive crew), `focus`, `fly`, `land`, `dock`,
   `recover`, `eva`; `force` (static member or `ScenarioModule` field, read back); `commnet-diag`; `expect state = ...`
   (antenna, roster, crew, parachute, docking port, vessels, CommNet); steps of your own in a second file
