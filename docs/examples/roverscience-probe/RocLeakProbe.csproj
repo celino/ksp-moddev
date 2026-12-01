@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test-only addon. KSP_DIR is /ksp in the ksp-moddev image; RoverScienceDll is the mod's DLL
+       to compile against (either build: the probe only uses the ROC_Class type). -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <OutputPath>out/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <KspDir Condition="'$(KspDir)' == ''">$(KSP_DIR)</KspDir>
+    <KspDir Condition="'$(KspDir)' == ''">/ksp</KspDir>
+    <RoverScienceDll Condition="'$(RoverScienceDll)' == ''">$(KspDir)/GameData/RoverScience/Plugins/RoverScienceCont.dll</RoverScienceDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="$(KspDir)/KSP_Data/Managed/Assembly-CSharp*.dll"><Private>false</Private></Reference>
+    <Reference Include="$(KspDir)/KSP_Data/Managed/UnityEngine*.dll"><Private>false</Private></Reference>
+    <Reference Include="$(RoverScienceDll)"><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [docs/examples/roverscience-probe/](docs/examples/roverscience-probe/): the test addon from the RoverScience
+  example (the copy from the repeated run), with a project that builds in the image
 - `docs/ai-workflow.md` and README: the RoverScience story in the order it happened (hand count and a one-off test
   addon first, the tools the next day), and what is read and tested as it actually is done
 - `templates/test-driver/`: flight steps `launch` (only Available, not inactive crew), `focus`, `fly`, `land`, `dock`,

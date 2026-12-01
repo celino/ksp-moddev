@@ -69,8 +69,8 @@ That last note mattered: the DLL reported version 2.3.5.8 while the release was
 The bug needs a flight scene, a scene change and a landing, so the main menu is not
 enough. The assistant wrote a small test addon from `templates/probe/` that loads a
 save, enters flight three times, fires `onLand` ten times, logs `[ROCPROBE] done`
-and quits. Then one command ran the game twice, without a screen, with only the DLL
-different:
+and quits ([examples/roverscience-probe/](examples/roverscience-probe/)). Then one
+command ran the game twice, without a screen, with only the DLL different:
 
 ```sh
 moddev-ab --save default --until '\[ROCPROBE\] done' --timeout 1800 \
