@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `templates/test-driver/`: `On(event, handler)` subscribes to KSP events from steps of your own without the `mcs` trap
+  (a lambda that captures nothing is compiled static, and `EventData.Add` throws on its null `Target`: the driver goes
+  silent at its first event); handlers are removed when the round ends. The template's own events use it too
+- `templates/test-driver/`: step `offer` (`contract`, `seconds`, `accept`): waits at the Space Center for an offer of a
+  Contract Configurator contract type (also in CC's own queue) or a stock contract class, proves it and accepts it; with
+  no offer in time it logs `FAIL: no offer of X` with the offered and active contracts, which shows a full group limit
 - [docs/examples/roverscience-probe/](docs/examples/roverscience-probe/): the test addon from the RoverScience
   example (the copy from the repeated run), with a project that builds in the image
 - `docs/ai-workflow.md` and README: the RoverScience story in the order it happened (hand count and a one-off test

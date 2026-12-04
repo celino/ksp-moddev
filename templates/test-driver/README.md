@@ -47,6 +47,7 @@ One `STEP { do = ... }` node per step, one key per line (KSP's config reader doe
 | `expect` | `key`, `value`, `op` | `ASSERT PASS/FAIL`; `op` is `eq` (default), `ne`, `contains`, `ge`, `le`. Only a passed `expect` counts as proof for PASS |
 | `save` | | save the game now |
 | `shot` | `name` | `Screenshots/testdriver-<scenario>-<name>.png` |
+| `offer` | `contract`, `seconds` (180), `accept` (true) | at the Space Center, waits for an offer of `contract` (a Contract Configurator `CONTRACT_TYPE` name, also found in CC's own queue, or a stock contract class) and accepts it; **proof:** `Offered`, then `Active`. No offer in time: `FAIL: no offer of X` with the offered and active contracts (a full `maxSimultaneous` of the group shows there); `var offer` = its title |
 
 | `bounce` | `scenes`, `times`, `settle` | back and forth between two scenes with a short settle |
 | `force` | `of`, `value`, `hold` | set a static field or property (`Namespace.Type.Member`) and read it back (`ASSERT`); no `value` = `True`, held every frame |
@@ -79,6 +80,11 @@ Known limits of the state checks (they check less than their names say):
 Your mod's own steps go in a second `.cs` file (`partial void AddSteps() { steps["mystep"] = MyStep; }`; `build.sh` builds
 every `.cs` here, `EXTRA_CS` adds more). A copy elsewhere can keep its own `build.sh` (template `.cs` + its file) and call
 this `run.sh` with `DRIVER_DLL=its/out/TestDriver.dll` and `EXTRA=folder` (packs, crafts).
+To listen to a KSP event in your steps, use `On(GameEvents.onVesselRecovered, (pv, quick) => ...)`, never
+`GameEvents.X.Add(...)` directly: `mcs` compiles a lambda that captures nothing as a static method, `EventData.Add` throws
+on its null `Target` and the driver goes silent at the first event. `On` is safe with any handler and removes it when the
+round ends. Don't copy `TestDriver.cs` or `run.sh` into your project: a fix made in the template then never reaches the
+copy. What is missing in the template goes into the template.
 Inside your steps (read your mod's state, call it, change it), use `Prove(...)` for the check that is the point of the
 test (it counts towards PASS, like `expect`) and `Assert(...)` for plumbing (it can fail the round, never pass it).
 

@@ -122,12 +122,12 @@ public partial class TestDriver : MonoBehaviour
     public void Begin(ConfigNode c)
     {
         cfg = c;
-        GameEvents.onLevelWasLoadedGUIReady.Add(OnSceneReady);   // an instance method: a static one has a null Target and throws
+        On(GameEvents.onLevelWasLoadedGUIReady, OnSceneReady);   // On(): safe with mcs (see TestDriverEvents.cs)
         scenarioName = c.GetValue("name") ?? "scenario";
         AddSteps();
-        GameEvents.onPartCouple.Add(OnCouple);
-        GameEvents.onDockingComplete.Add(OnDocked);
-        GameEvents.onVesselRecovered.Add(OnRecovered);
+        On(GameEvents.onPartCouple, OnCouple);
+        On(GameEvents.onDockingComplete, OnDocked);
+        On(GameEvents.onVesselRecovered, OnRecovered);
         Directory.CreateDirectory(DataDir);
         File.WriteAllText(Path.Combine(DataDir, "result.txt"), "RUNNING\n");
         var t = new Thread(BeatLoop);
@@ -338,6 +338,9 @@ public partial class TestDriver : MonoBehaviour
             case "expect":
                 Expect(step);
                 break;
+            case "offer":
+                yield return Offer(step);
+                break;
             case "save":
                 GamePersistence.SaveGame("persistent", HighLogic.SaveFolder, SaveMode.OVERWRITE);
                 Log("   saved");
@@ -402,6 +405,7 @@ public partial class TestDriver : MonoBehaviour
     {
         if (finished) return;
         finished = true;
+        UnsubscribeAll();
         string result = failed > 0 ? "FAIL" : proofs == 0 ? "INCONCLUSIVE" : "PASS";
         File.WriteAllText(Path.Combine(DataDir, "result.txt"), result + "\n");
         Log("RESULT " + result + " (" + (checks - failed) + " of " + checks + " checks passed, " + proofs + " expect passed)"
