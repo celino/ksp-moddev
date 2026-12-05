@@ -31,6 +31,7 @@ tools/mod.json:
 import datetime
 import glob
 import json
+import os
 import re
 import subprocess
 import sys
@@ -261,6 +262,21 @@ def create_release(tag, zipf, notes):
         print(f"release {tag} created")
 
 
+def secret_scan():
+    """Stop before the first push if gitleaks-repo (whole history) finds a secret or cannot run."""
+    tool = os.path.expanduser("~/.local/bin/gitleaks-repo")
+    if not os.access(tool, os.X_OK):
+        sys.exit("secret scan: ~/.local/bin/gitleaks-repo not found; nothing was pushed")
+    r = subprocess.run([tool, os.getcwd()], capture_output=True, text=True)
+    out = (r.stdout + r.stderr).strip()
+    if r.returncode == 0:
+        print("secret scan: clean")
+    elif r.returncode == 1:
+        sys.exit(f"secret scan: findings, nothing was pushed (accepted old ones go in .gitleaksignore):\n{out}")
+    else:
+        sys.exit(f"secret scan could not run (exit {r.returncode}), nothing was pushed:\n{out}")
+
+
 def publish(yes):
     version = read_version()
     tag = f"v{version}"
@@ -298,7 +314,7 @@ def publish(yes):
     elif tag_pushed:
         print(f"create release {tag} ({CFG.get('host', 'github')}) with {zipf} and its .sha256, notes from CHANGELOG")
     else:
-        print(f"git push {rem} {BRANCH}\nwait for CI{' (skipped: ci=false)' if CFG.get('ci', True) is False else ''}\ngit tag -a {tag}\ngit push {rem} {tag}\n"
+        print(f"secret scan (gitleaks-repo)\ngit push {rem} {BRANCH}\nwait for CI{' (skipped: ci=false)' if CFG.get('ci', True) is False else ''}\ngit tag -a {tag}\ngit push {rem} {tag}\n"
               f"create release {tag} ({CFG.get('host', 'github')}) with {zipf} and its .sha256, notes from CHANGELOG")
     if not yes:
         print("\n(plan only: add --yes to run it)")
@@ -307,6 +323,7 @@ def publish(yes):
         return upload_files(tag, [f"dist/{n}" for n in missing], rid)
     notes = run(sys.executable, "tools/release-notes.py", version)
     if not tag_pushed:
+        secret_scan()
         run("git", "push", rem, BRANCH)
         sha = run("git", "rev-parse", "HEAD")
         if CFG.get("ci", True) is not False:
