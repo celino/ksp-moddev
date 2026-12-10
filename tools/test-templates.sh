@@ -38,6 +38,7 @@ check() { local n="$1"; shift; if "$@" >"$tmp/out" 2>&1; then pass "$n"; else fa
 
 # ---- mod-repo -------------------------------------------------------------------------------------------------------
 toy="$work/ToyMod"
+check "mod-repo: release.py waits for every CI run and refuses a stale zip" python3 -I -W ignore "$here/test_release_py.py"
 check "mod-repo: new-mod.sh ToyMod" "$tpl/mod-repo/new-mod.sh" ToyMod "$toy" --author "Test Author" --github-user tester
 if [ -d "$toy" ]; then
   if (cd "$toy" && python3 tools/validate.py) >"$tmp/out" 2>&1; then fail "mod-repo: validate.py refuses the README TODOs"

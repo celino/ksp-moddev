@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `templates/mod-repo/skeleton/tools/release.py`: `publish` waits for **every** GitHub Actions workflow of the release commit (the newest run of each; the set must be
+  stable for 15 s), stops the tag if any fails (it used to watch only the first run), shows `gh` errors instead of waiting
+  silently, takes `ci_timeout` from `mod.json`, and refuses a `dist/` zip older than the `Release X.Y.Z` commit. Tests that need no
+  network (a fake `gh`): `tools/test_release_py.py`, run by `tools/test-templates.sh`
 - `templates/test-driver/`: `On(event, handler)` subscribes to KSP events from steps of your own without the `mcs` trap
   (a lambda that captures nothing is compiled static, and `EventData.Add` throws on its null `Target`: the driver goes
   silent at its first event); handlers are removed when the round ends. The template's own events use it too

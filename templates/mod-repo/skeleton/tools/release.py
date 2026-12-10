@@ -11,8 +11,8 @@ Usage (from the repository root):
       then runs tools/validate.py. Commits nothing. Needs a clean tree on the release branch, in sync with the remote.
       The number must be higher than the current one. If anything fails, including validate.py, the edits are undone.
   python3 tools/release.py publish [--yes]
-      After the release commit ("Release X.Y.Z") exists and dist/<Name>-X.Y.Z.zip was built from it (the .sha256 is written if missing): pushes the
-      commit, waits for CI (GitHub), tags, pushes the tag and creates the release with the zip and the CHANGELOG
+      After the release commit ("Release X.Y.Z") exists and dist/<Name>-X.Y.Z.zip was built from it (the .sha256 is written if missing; a zip older than the Release commit is refused): pushes the
+      commit, waits for ALL CI runs of it (GitHub; every workflow must finish and its newest run pass), tags, pushes the tag and creates the release with the zip and the CHANGELOG
       section as notes. Order matters: commit, push, CI, tag, release. Without --yes it only prints the plan.
       If the tag is already on the remote (on this commit) but the release was never created, it creates only the
       release; if the release exists without the zip or the .sha256, it attaches only the missing file.
@@ -25,6 +25,7 @@ tools/mod.json:
   host        "github" (gh CLI) or "gitea" (API; needs GITEA_TOKEN and the "gitea" block below)
   gitea       {"api": "https://host/api/v1", "repo": "owner/name"}  (only for host "gitea")
   ci          false to skip waiting for CI before the tag (default: wait; on Gitea only if .gitea/workflows exists)
+  ci_timeout  seconds to wait for the GitHub Actions runs (default 1500)
   replace     list of {"file", "regex"}: regex has two groups around the version, e.g. "(Mod-)\\d+\\.\\d+\\.\\d+(\\.zip)"
               the first match in the file is rewritten; no match is an error
 """
@@ -169,15 +170,50 @@ def edit_files(new, old, text, today):
         open(rule["file"], "w", encoding="utf-8").write(body2)
 
 
-def wait_ci(sha):
-    for _ in range(12):   # the run can take a few seconds to appear
-        rid = run("gh", "run", "list", "--commit", sha, "--limit", "1", "--json", "databaseId", "--jq",
-                  ".[0].databaseId // empty", check=False)
-        if rid:
-            run("gh", "run", "watch", rid, "--exit-status")
+def wait_ci(sha, timeout=None, settle=15):
+    """Waits for EVERY GitHub Actions run of the commit: all must finish and the latest run of each workflow must pass.
+    A run can take seconds to appear and a second workflow of the same push can be queued after the first one: the verdict
+    comes only when the set of runs has not changed for `settle` seconds. Of a workflow that was run again (a flaky build
+    re-run to green) only the newest run counts. `gh` errors are shown, not swallowed. Timeout: mod.json "ci_timeout"
+    (seconds, default 1500). A workflow triggered by another workflow (workflow_run) is not known until it starts."""
+    timeout = timeout or CFG.get("ci_timeout", 1500)
+    fields = "databaseId,workflowName,status,conclusion"
+    start = time.time()
+    last_ids, last_change, shown, failures = None, start, {}, 0
+    while time.time() - start < timeout:
+        r = subprocess.run(["gh", "run", "list", "--commit", sha, "--limit", "50", "--json", fields], capture_output=True, text=True)
+        try:
+            if r.returncode:
+                raise ValueError(r.stderr.strip() or r.stdout.strip() or f"exit {r.returncode}")
+            runs = json.loads(r.stdout or "[]")
+            failures = 0
+        except ValueError as e:
+            failures += 1
+            print(f"gh run list failed ({failures}/3): {e}")
+            if failures >= 3:
+                sys.exit("cannot read the CI runs (gh); the commit is pushed but not tagged: fix gh, then run publish again")
+            time.sleep(10)
+            continue
+        ids = sorted(x["databaseId"] for x in runs)
+        if ids != last_ids:
+            last_ids, last_change = ids, time.time()
+        latest = {}
+        for x in runs:   # the newest run of each workflow
+            if x["workflowName"] not in latest or x["databaseId"] > latest[x["workflowName"]]["databaseId"]:
+                latest[x["workflowName"]] = x
+        for name, x in sorted(latest.items()):
+            state = x["conclusion"] if x["status"] == "completed" else x["status"]
+            if shown.get(name) != state:
+                shown[name] = state
+                print(f"CI {name}: {state}")
+        if latest and time.time() - last_change >= settle and all(x["status"] == "completed" for x in latest.values()):
+            bad = [x for x in latest.values() if x["conclusion"] not in ("success", "skipped", "neutral")]
+            if bad:
+                sys.exit("CI failed: " + ", ".join(f"{x['workflowName']} ({x['conclusion']})" for x in bad))
+            print(f"CI ok ({len(latest)} workflow(s): {', '.join(sorted(latest))})")
             return
-        time.sleep(5)
-    sys.exit("no CI run found for the release commit; check by hand, then tag")
+        time.sleep(5 if not runs else 10)
+    sys.exit("CI did not finish in time (mod.json \"ci_timeout\"), or no run was found for the release commit; check by hand, then tag")
 
 
 def wait_ci_gitea(sha, timeout=1200):
@@ -305,6 +341,10 @@ def publish(yes):
         sys.exit(f"local tag {tag} points to another commit (an earlier try): delete it with `git tag -d {tag}` and run again")
     if not glob.glob(zipf):
         sys.exit(f"missing {zipf}: build and package first")
+    # the zip embeds README and CHANGELOG: one built before the Release commit (or left from another try) is not this release.
+    # Only for a release made from scratch: when the tag is already out, the files to attach are the ones the person has.
+    if not tag_pushed and os.path.getmtime(zipf) < int(run("git", "log", "-1", "--format=%ct")):
+        sys.exit(f"{zipf} is older than the 'Release {version}' commit: run tools/package.sh again from this commit")
     if not glob.glob(zipf + ".sha256"):   # not every package.sh writes it; the format is that of `sha256sum`
         import hashlib
         digest = hashlib.sha256(open(zipf, "rb").read()).hexdigest()

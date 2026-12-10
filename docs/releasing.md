@@ -81,8 +81,9 @@ commands run from the mod's repo.
    python3 tools/release.py publish --yes    # does it
    ```
 
-   It pushes the commit, waits for CI, creates and pushes the tag `vX.Y.Z`, and creates the release with the zip, its
-   `.sha256` and the changelog section as notes. It does not build or package: it uses the zip already in `dist/`.
+   It pushes the commit, waits for every CI run of that commit (on GitHub all workflows must finish and pass; one that fails
+   stops the tag), creates and pushes the tag `vX.Y.Z`, and creates the release with the zip, its
+   `.sha256` and the changelog section as notes. It does not build or package: it uses the zip already in `dist/`, and refuses one that is older than the `Release X.Y.Z` commit (build it again from that commit).
 
    If the tag is already on the remote, on this same commit, `publish` finishes what is missing: it creates the release,
    or attaches only the zip or `.sha256` that an existing release lacks.
