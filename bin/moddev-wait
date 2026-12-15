@@ -4,6 +4,7 @@
 Usage: moddev-wait --scene SPACECENTER           (MAINMENU, SPACECENTER, EDITOR, TRACKSTATION, FLIGHT)
        moddev-wait 'Game State Saved'            (any regex)
        moddev-wait --scene FLIGHT --timeout 900 --log /path/to/KSP.log
+       moddev-wait --process-exit KSP.x86_64 --timeout 900   (wait for the game to quit)
 
 By default it reads only lines written after it starts: a line that is already in the
 log when you call it is NOT seen (use --from-start for that). If KSP is started again,
@@ -13,12 +14,20 @@ log is $KSP_DIR/KSP.log (KSP_DIR is set inside the moddev image), else ./KSP.log
   --from-start   also look at what is already written (e.g. the RESULT line may be there)
   --idle N       give up when no new line came for N seconds (a stuck game with the
                  window open). Off by default: a slow load can be quiet for minutes.
+  --process-exit NAME
+                 wait until no process is called NAME (pgrep -x), instead of a log line:
+                 before starting the next round, or after stopping a stuck one. Exits 0
+                 at once, saying so, when none was running. Not with a pattern, --scene,
+                 --log, --from-start, --idle or --no-process-check (they are about the log).
 
 Exit code and output:
   0  ok <seconds>s: <the line>
   1  timeout <seconds>s; last line: ...
   2  KSP quit (process gone) ..., with the last exception seen, if any
   3  idle: no new line for <N>s; last line: ...   (only with --idle)
+With --process-exit:
+  0  ok <seconds>s: NAME exited   /   ok 0s: NAME was not running
+  1  timeout <seconds>s: NAME still running (pid ...)
 
 Handy for AI assistants and scripts: run it in the background and keep working, instead
 of polling with pgrep/sleep/tail loops that cost one call per check.
@@ -31,8 +40,41 @@ import sys
 import time
 
 
+def pids(name):
+    """Live processes called name. A zombie (exited, not yet reaped by its parent) does not count: the program is gone."""
+    r = subprocess.run(["pgrep", "-x", name], capture_output=True, text=True)
+    live = []
+    for pid in (r.stdout.split() if r.returncode == 0 else []):
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                if f.read().rsplit(")", 1)[1].split()[0] == "Z":
+                    continue
+        except (OSError, IndexError):
+            continue   # gone meanwhile
+        live.append(pid)
+    return live
+
+
 def ksp_running():
-    return subprocess.run(["pgrep", "-x", "KSP.x86_64"], capture_output=True).returncode == 0
+    return bool(pids("KSP.x86_64"))
+
+
+def wait_process_exit(name, timeout):
+    """--process-exit: one line, 0 when no process is called NAME (also when there was none), 1 at the timeout."""
+    start = time.time()
+    if not pids(name):
+        print(f"ok 0s: {name} was not running")
+        return 0
+    while True:
+        elapsed = int(time.time() - start)
+        running = pids(name)
+        if not running:
+            print(f"ok {elapsed}s: {name} exited")
+            return 0
+        if elapsed >= timeout:
+            print(f"timeout {elapsed}s: {name} still running (pid {' '.join(running)})")
+            return 1
+        time.sleep(1)
 
 
 def main():
@@ -47,7 +89,18 @@ def main():
                     help="exit 3 when no new line came for N seconds (default: off)")
     ap.add_argument("--no-process-check", action="store_true",
                     help="don't give up when no KSP process is running (e.g. the game runs on another machine)")
+    ap.add_argument("--process-exit", metavar="NAME",
+                    help="wait until no process has this name (pgrep -x), instead of a log line")
     a = ap.parse_args()
+    if a.process_exit is not None:
+        clash = [o for o, v in (("a pattern", a.pattern), ("--scene", a.scene), ("--log", a.log),
+                                ("--from-start", a.from_start), ("--idle", a.idle is not None),
+                                ("--no-process-check", a.no_process_check)) if v]
+        if clash:
+            ap.error("--process-exit waits for a process, not for the log: drop " + ", ".join(clash))
+        if not a.process_exit:
+            ap.error("--process-exit needs a process name, e.g. KSP.x86_64")
+        return wait_process_exit(a.process_exit, a.timeout)
     if not a.pattern and not a.scene:
         ap.error("give a regex or --scene")
     if a.idle is not None and a.idle < 1:

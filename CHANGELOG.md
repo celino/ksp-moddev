@@ -2,10 +2,33 @@
 
 ## Unreleased
 
+- `moddev-wait --process-exit NAME [--timeout N]`: waits until no process has that name (exit 0, also at once when none was
+  running, saying so; exit 1 at the timeout), instead of a `pgrep`/`sleep` loop before the next round. A defunct (zombie) process counts as
+  gone. With a pattern or `--scene` it is a usage error. Tests: `tools/test_moddev_wait.py`, run by `tools/test-templates.sh`
+- `templates/test-driver/`: `require` step, a precondition that is not a proof. If it is not met the round ends as
+  `RESULT INCONCLUSIVE` (exit 3) instead of FAIL. The PASS / FAIL / INCONCLUSIVE rules moved to `TestDriverVerdict.cs`, tested
+  with plain Mono
+- `templates/test-driver/build.sh`: `BUILD_DIR` (default `out/` as before) builds the DLL elsewhere, e.g. next to a
+  project's own steps (`EXTRA_CS`); `run.sh` installs the DLL from the same `BUILD_DIR` unless `DRIVER_DLL` says otherwise
+- `templates/test-driver/run.sh`: the last line is always `== done rc=N`, with the exit code unchanged (also on a refused
+  start, a timeout, Ctrl+C or TERM), so a script can wait for the end of a round run in the background
 - `templates/mod-repo/skeleton/tools/release.py`: `publish` waits for **every** GitHub Actions workflow of the release commit (the newest run of each; the set must be
   stable for 15 s), stops the tag if any fails (it used to watch only the first run), shows `gh` errors instead of waiting
   silently, takes `ci_timeout` from `mod.json`, and refuses a `dist/` zip older than the `Release X.Y.Z` commit. Tests that need no
   network (a fake `gh`): `tools/test_release_py.py`, run by `tools/test-templates.sh`
+- `templates/test-driver/`: `scenewait` at the top of the scenario (seconds a scene change may take, default 180 as before)
+- `templates/test-driver/run.sh`: `GCENV="VAR=value ..."`, extra environment for the game only (garbage collector settings
+  such as `GC_FREE_SPACE_DIVISOR` or `MONO_GC_PARAMS`, to compare a round with and without them); checked and printed
+- `templates/test-driver/`: contract steps `accept`, `complete`, `cancel`, `fail`, `decline` (each proves the contract changed
+  state and logs the funds before and after), `offers` (`has`, `not`, `wait`, `prefix`: what Contract Configurator offers),
+  `store` and `var from = store` (Contract Configurator's PersistentDataStore, read back after writing). They were in a
+  mod's own driver and are not about any one mod
+- `templates/test-driver/`: picture steps `measure` (mean and spread of the brightness in boxes of the last `shot`, with an
+  optional proof), `teleport` (the stock "Set Position" cheat; `height` is above the terrain), `wait-parameter`, `close-pause`
+- `templates/test-driver/run.sh`: `HIDE` (move paths out of the install for the round, to simulate a missing mod), `PUT` (install
+  `src=dest` pairs for the round, e.g. a pack under test), `KEEP_SAVE=1`, `IDLE_S` / `IDLE_AFTER_S` (stop a round whose `KSP.log`
+  went quiet). Everything is checked before the install is changed; INT and TERM clean up too. Details in
+  `templates/test-driver/README.md`
 - `templates/test-driver/`: `On(event, handler)` subscribes to KSP events from steps of your own without the `mcs` trap
   (a lambda that captures nothing is compiled static, and `EventData.Add` throws on its null `Target`: the driver goes
   silent at its first event); handlers are removed when the round ends. The template's own events use it too

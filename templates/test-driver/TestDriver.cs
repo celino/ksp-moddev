@@ -24,7 +24,10 @@
 //   var     key = name  from = funds | reputation | science | scene | vessels | kerbals | situation | active-vessel
 //   var     key = name  from = type  of = Namespace.TypeName               "1" when some loaded assembly has the type, else "0"
 //   var     key = name  from = static  of = Namespace.Type.Member          a static field, property or no-argument method, as text
+//   var     key = name  from = store  of = key                              a value of Contract Configurator's PersistentDataStore
 //   expect  key = name  value = x  [op = eq | ne | ge | le | contains]     ASSERT PASS / ASSERT FAIL (ge, le are numbers)
+//   require (same keys as expect, also state = ...)                       a precondition, not a proof: when false the round
+//           ends at once INCONCLUSIVE ("REQUIRE NOT MET", exit 3 of run.sh), e.g. the offer the test needs never came
 //   save                                                                   save the game now
 //   shot    name = label                                                   Screenshots/testdriver-<name>-<label>.png
 //   bounce  scenes = SPACECENTER,TRACKSTATION  times = 10  settle = 3       go back and forth with a short settle
@@ -37,6 +40,10 @@
 //   expect  state = vessels  value = 1                                     number of vessels with a docking port in physics range (see dock)
 //   expect  state = commnet-connected  [value = True]                      CommNet connection of the active vessel
 //   expect  var = name=value                                               same as key = name value = value
+// Contracts (TestDriverContractSteps.cs): offer (wait, accept), accept, complete, cancel, fail, decline, offers, store;
+//   see that file's header. complete, cancel, fail and decline prove that the contract changed state.
+// The picture (TestDriverScreen.cs): measure (mean and spread of the brightness in boxes of the last shot), teleport,
+//   wait-parameter, close-pause; see that file's header.
 // Flight (see README, "Flight steps"):
 //   launch  craft = file.craft | /abs/path.craft  [site = LaunchPad]  [crew = Name Kerman]
 //           crew: only Available Kerbals that are not inactive (CrewRandR vacation) go aboard; var crew = the names
@@ -113,6 +120,8 @@ public partial class TestDriver : MonoBehaviour
     GameScenes readyScene = GameScenes.LOADING;
     void OnSceneReady(GameScenes s) { readyScene = s; Log("scene ready: " + s); }
     int checks, failed, proofs;   // proofs: passed checks that test the scenario (expect, Prove), not the plumbing
+    bool requiring;               // inside a `require` step: Prove() checks a precondition instead of proving
+    string unmet;                 // the require that was not met (the round ended INCONCLUSIVE there)
     protected bool assertsProve;  // while true, every passed Assert counts as a proof (a mod step whose checks are all about the mod)
     bool finished;
     // steps added by a copy, in its own file: partial void AddSteps() { steps["mystep"] = MyStep; }
@@ -208,6 +217,7 @@ public partial class TestDriver : MonoBehaviour
             case "active-vessel": return FlightGlobals.ActiveVessel == null ? "(none)" : FlightGlobals.ActiveVessel.vesselName;
             case "kerbals": return HighLogic.CurrentGame == null ? "0" : HighLogic.CurrentGame.CrewRoster.Count.ToString();
             case "type": return FindType(of) != null ? "1" : "0";
+            case "store": return StoreRead(of);
             case "static":
             {
                 int dot = of.LastIndexOf('.');
@@ -236,10 +246,22 @@ public partial class TestDriver : MonoBehaviour
     // when the check is the point of the test (Assert alone is for plumbing: scene loaded, save loaded).
     void Prove(string label, bool ok, string detail)
     {
+        if (requiring) { Require(label, ok, detail); return; }
         bool was = assertsProve; assertsProve = false;
         Assert(label, ok, detail);
         assertsProve = was;
         if (ok) proofs++;
+    }
+
+    // require: the same keys as expect, but a precondition of the test, not a proof. Met: the round goes on (it proves
+    // nothing by itself). Not met: the round ends at once as INCONCLUSIVE (what it tests could not happen), unless a check
+    // already failed (then FAIL). A mistake in the step itself (unknown variable, not numbers) is still a failure.
+    void Require(string label, bool ok, string detail)
+    {
+        Log(TestDriverVerdict.RequireLine(label, ok, detail));
+        if (ok) return;
+        unmet = label;
+        Finish();
     }
 
     void Expect(ConfigNode step)
@@ -338,9 +360,22 @@ public partial class TestDriver : MonoBehaviour
             case "expect":
                 Expect(step);
                 break;
+            case "require":
+                requiring = true;
+                try { Expect(step); } finally { requiring = false; }
+                break;
             case "offer":
                 yield return Offer(step);
                 break;
+            case "accept": yield return ContractAccept(step); break;
+            case "complete": yield return ContractComplete(step); break;
+            case "cancel": case "fail": case "decline": yield return ContractEnd(step, what); break;
+            case "offers": yield return ContractOffers(step); break;
+            case "store": StoreSet(step); break;
+            case "measure": Measure(step); break;
+            case "teleport": Teleport(step); break;
+            case "wait-parameter": yield return WaitParameter(step); break;
+            case "close-pause": ClosePauseMenu(); break;
             case "save":
                 GamePersistence.SaveGame("persistent", HighLogic.SaveFolder, SaveMode.OVERWRITE);
                 Log("   saved");
@@ -348,6 +383,7 @@ public partial class TestDriver : MonoBehaviour
             case "shot":
                 yield return new WaitForEndOfFrame();
                 Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();
+                lastShot = shot;   // for `measure`
                 string file = Path.Combine(KSPUtil.ApplicationRootPath, "Screenshots", "testdriver-" + scenarioName + "-" + (step.GetValue("name") ?? "shot") + ".png");
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
                 File.WriteAllBytes(file, shot.EncodeToPNG());
@@ -395,7 +431,8 @@ public partial class TestDriver : MonoBehaviour
         if (s == "SPH") EditorDriver.StartEditor(EditorFacility.SPH);
         else if (s == "VAB") EditorDriver.StartEditor(EditorFacility.VAB);
         else HighLogic.LoadScene(target);
-        for (int t = 0; t < 180 && readyScene != target; t++) yield return new WaitForSecondsRealtime(1f);
+        int wait = (int)Num(cfg, "scenewait", 180);   // a slow save before the scene change counts here too
+        for (int t = 0; t < wait && readyScene != target; t++) yield return new WaitForSecondsRealtime(1f);
         Assert("scene " + s + " loaded", readyScene == target, "scene " + HighLogic.LoadedScene);
         yield return new WaitForSecondsRealtime(settle >= 0 ? settle : (float)Num(cfg, "settle", 15));   // let the scene's addons start
     }
@@ -406,10 +443,9 @@ public partial class TestDriver : MonoBehaviour
         if (finished) return;
         finished = true;
         UnsubscribeAll();
-        string result = failed > 0 ? "FAIL" : proofs == 0 ? "INCONCLUSIVE" : "PASS";
+        string result = TestDriverVerdict.Result(failed, proofs, unmet);   // the rules, tested without the game: TestDriverVerdict.cs
         File.WriteAllText(Path.Combine(DataDir, "result.txt"), result + "\n");
-        Log("RESULT " + result + " (" + (checks - failed) + " of " + checks + " checks passed, " + proofs + " expect passed)"
-            + (result == "INCONCLUSIVE" ? ": nothing was proved; add an expect step" : ""));
+        Log(TestDriverVerdict.ResultLine(checks, failed, proofs, unmet));
         StartCoroutine(Quit());
     }
 
