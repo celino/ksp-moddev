@@ -10,8 +10,9 @@
 //             moves the active vessel next to a point with the stock "Set Position" cheat; `offset` metres to the north, `height`
 //             metres ABOVE THE TERRAIN (asl = false: passing the terrain altitude as sea level put the Kerbal at twice the height and
 //             he fell from 2.6 km; seen 13/10/2026)
-//   wait-parameter  parameter = WP0  [seconds = 120]   waits until a parameter of a contract with that ID is Complete (it may
-//             already be); proof: it completed in time
+//   wait-parameter  parameter = WP0  [seconds = 120] [contract = TYPE]   waits until a parameter with that ID is Complete in an
+//             Active contract; `contract` limits it to that type and also looks at the ones completed during this round (they are
+//             in ContractsFinished; those the save already had do not count); proof: it completed in time
 //   close-pause                                    closes the pause menu and un-pauses the flight (QuickStart pauses on arrival,
 //             enablePauseOnFlight, and a screenshot of the pause menu measures nothing)
 using System;
@@ -68,17 +69,52 @@ public partial class TestDriver
         FlightGlobals.fetch.SetVesselPosition(FlightGlobals.Bodies.IndexOf(body), lat + offsetDeg, lon, height, v.transform.up, false, true, 1.0);
     }
 
+    IEnumerable<Contract> FinishedThisRound()
+    {
+        var finished = ContractSystem.Instance.ContractsFinished;
+        if (finished == null) return new Contract[0];
+        return finished.Where(c => c.ContractState == Contract.State.Completed && (finishedBefore == null || !finishedBefore.Contains(c.ContractGuid)));
+    }
+
+    // Contracts already finished before the round's first step (from the save): they are no proof for wait-parameter.
+    HashSet<Guid> finishedBefore;
+
+    void RememberFinishedContracts()
+    {
+        if (finishedBefore != null || ContractSystem.Instance == null || ContractSystem.Instance.ContractsFinished == null) return;
+        finishedBefore = new HashSet<Guid>(ContractSystem.Instance.ContractsFinished.Select(c => c.ContractGuid));
+    }
+
     IEnumerator WaitParameter(ConfigNode step)
     {
         string id = step.GetValue("parameter");
         if (string.IsNullOrEmpty(id)) { Assert("wait-parameter", false, "write parameter = <parameter ID>"); yield break; }
         double seconds = Num(step, "seconds", 120);
+        string ctype = step.GetValue("contract");
         bool done = false;
-        On(GameEvents.Contract.onParameterChange, (c, p) => { if (p.ID == id && p.State == ParameterState.Complete) { Log("   parameter " + id + " of '" + c.Title + "' is Complete"); done = true; } });
+        On(GameEvents.Contract.onParameterChange, (c, p) => { if (p.ID == id && p.State == ParameterState.Complete && (string.IsNullOrEmpty(ctype) || ContractTypeName(c) == ctype)) { Log("   parameter " + id + " of '" + c.Title + "' is Complete"); done = true; } });
         for (double t = 0; !done && t < seconds; t += 0.5)
         {
-            if (ContractSystem.Instance != null && ContractSystem.Instance.Contracts.Any(c => c.ContractState == Contract.State.Active && AnyComplete(c, id))) done = true;
+            if (ContractSystem.Instance != null)
+            {
+                // Active contracts; with `contract`, also the ones completed during this round (a contract that has just completed
+                // leaves Contracts for ContractsFinished at once). Without it, another contract with the same ID would pass.
+                var seen = ContractSystem.Instance.Contracts.Where(c => c.ContractState == Contract.State.Active);
+                bool typed = !string.IsNullOrEmpty(ctype);
+                if (typed) seen = seen.Concat(FinishedThisRound());
+                // the parameter first: ContractTypeName serializes the whole contract
+                var hit = seen.FirstOrDefault(c => AnyComplete(c, id) && (!typed || ContractTypeName(c) == ctype));
+                if (hit != null) { Log("   parameter " + id + " of '" + hit.Title + "' is Complete (contract " + hit.ContractState + ")"); done = true; }
+            }
             if (!done) yield return new WaitForSecondsRealtime(0.5f);
+        }
+        if (!done && ContractSystem.Instance != null)   // say where it looked: a wrong ID, or the contract left Contracts
+        {
+            int active = ContractSystem.Instance.Contracts.Count(c => c.ContractState == Contract.State.Active);
+            var fin = string.IsNullOrEmpty(ctype) ? new List<Contract>() : FinishedThisRound().ToList();
+            Log("   looked in " + active + " active contracts and " + fin.Count + " completed in this round");
+            Contract last = fin.LastOrDefault(c => ContractTypeName(c) == ctype);
+            if (last != null) { Log("   last completed " + ctype + ":"); for (int i = 0; i < last.ParameterCount; i++) LogParameter(last.GetParameter(i), "      "); }
         }
         Prove("parameter " + id + " complete", done, done ? "" : "not complete in " + Fmt(seconds) + " s");
     }

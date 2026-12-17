@@ -41,7 +41,7 @@
 //   expect  state = commnet-connected  [value = True]                      CommNet connection of the active vessel
 //   expect  var = name=value                                               same as key = name value = value
 // Contracts (TestDriverContractSteps.cs): offer (wait, accept), accept, complete, cancel, fail, decline, offers, store;
-//   see that file's header. complete, cancel, fail and decline prove that the contract changed state.
+//   see that file's header. complete proves it is Completed; cancel, fail and decline prove that the contract changed state.
 // The picture (TestDriverScreen.cs): measure (mean and spread of the brightness in boxes of the last shot), teleport,
 //   wait-parameter, close-pause; see that file's header.
 // Flight (see README, "Flight steps"):
@@ -313,6 +313,7 @@ public partial class TestDriver : MonoBehaviour
         foreach (ConfigNode step in cfg.GetNodes("STEP"))
         {
             if (finished) yield break;   // the watchdog ended the round
+            RememberFinishedContracts();
             string what = step.GetValue("do") ?? "?";
             stepLabel = ++n + ":" + what;
             Log("step " + stepLabel);

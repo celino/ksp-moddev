@@ -90,9 +90,9 @@ stock class name, as in `offer`. Funds before and after are logged (`funds A -> 
 | `complete` | `contract`, `settle` (4) | `SetComplete()` on every parameter of the active contract, children first; **proof:** it is `Completed` (otherwise the parameters still open are logged) |
 | `cancel`, `fail` | `contract` | `Cancel()` / `Fail()` on the active contract; **proof:** its state changed |
 | `decline` | `contract` | `Decline()` on the offer, so that a new one is generated; **proof:** its state changed |
-| `offers` | `has`, `not`, `wait` (60), `prefix` | lists CC's offers (and the active contracts) whose type starts with `prefix`; `has = A,B` waits until all are offered; **proof:** each `has` is offered and each `not` is not  Not yet run in game |
+| `offers` | `has`, `not`, `wait` (60), `prefix` | lists the offers (`ContractSystem` and CC's queue) and the active contracts whose type starts with `prefix`; `has = A,B` waits until all are offered; **proof:** each `has` is offered and each `not` is not. A `not` without any `has` is checked on the first read, so put a `has` with it (or wait before it) if the offers may still be generating |
 | `store` | `key`, `set` | writes an integer in CC's persistent store and reads it back (CC's `PersistentDataStore`: points, flags of a pack) |
-| `var` | `key`, `from = store`, `of = name` | reads a value from that store (`(unset)` when absent), for `expect` |
+| `var` | `key`, `from = store`, `of = name` | reads a value from that store (`(unset)` when absent, `(no store)` without CC), for `expect` |
 
 ### Picture steps
 
@@ -100,7 +100,7 @@ stock class name, as in `offer`. Funds before and after are logged (`funds A -> 
 |---|---|---|
 | `measure` | `box = label, x, y, w, h` (repeat), `of` (spread), `op` (ge), `value` | mean and spread of the brightness in boxes of the last `shot` (pixels from the top-left, not scaled); sets `label.mean` and `label.spread`; with `value` each box is a proof (a flat box, spread near 0, is an empty picture) |
 | `teleport` | `latitude`, `longitude`, `offset` (5 m north), `height` (2 m above the terrain) | moves the active vessel with the stock "Set Position" cheat; `height` is above the terrain, not sea level |
-| `wait-parameter` | `parameter`, `seconds` (120) | waits until a parameter with that ID is Complete (it may already be); **proof:** it completed in time. Not yet run in game |
+| `wait-parameter` | `parameter`, `seconds` (120), `contract` | waits until a parameter with that ID is Complete in an active contract (it may already be); `contract` limits it to that type and also looks at the ones `Completed` during this round, not those the save already had (needed when the last parameter completes the contract); **proof:** it completed in time |
 | `close-pause` | | closes the pause menu and un-pauses the flight (a quick-loaded flight, e.g. with QuickStart, starts paused) |
 
 ### Flight steps

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `templates/test-driver/`: `offers` also sees the offers held by `ContractSystem`, not only Contract Configurator's queue
+  (without CC, `not = X` passed with X on offer). `wait-parameter` takes an optional `contract` key, and with it also finds a
+  parameter whose contract has already completed (it failed after the full wait)
 - `moddev-wait --process-exit NAME [--timeout N]`: waits until no process has that name (exit 0, also at once when none was
   running, saying so; exit 1 at the timeout), instead of a `pgrep`/`sleep` loop before the next round. A defunct (zombie) process counts as
   gone. With a pattern or `--scene` it is a usage error. Tests: `tools/test_moddev_wait.py`, run by `tools/test-templates.sh`

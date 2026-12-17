@@ -7,12 +7,12 @@
 //   fail      contract = TYPE                  Fail() the active contract
 //   decline   contract = TYPE                  Decline() the offered contract (so that a new one is generated)
 //   offers    [has = A,B] [not = C] [wait = 60] [prefix = SAF]
-//                                              lists what Contract Configurator offers; has = waits until all are offered
+//                                              lists what is offered (ContractSystem and CC's queue); has = waits until all are offered
 //   store     key = name  set = n              CC's PersistentDataStore: store an int
-//   var       key = x  from = store  of = name read a value from CC's PersistentDataStore ("(unset)" when absent)
+//   var       key = x  from = store  of = name read a value from CC's PersistentDataStore ("(unset)" when absent, "(no store)" without CC)
 //
-// complete, cancel, fail and decline each prove that the contract left the state it was in (a contract that did not move
-// proves nothing); accept proves it is Active. Funds before and after are always logged ("funds A -> B (delta D)").
+// complete proves the contract is Completed; cancel, fail and decline each prove that it left the state it was in (a contract
+// that did not move proves nothing); accept proves it is Active. Funds before and after are always logged ("funds A -> B (delta D)").
 // `contract` is CC's CONTRACT_TYPE name (the save's "subtype") or a stock class name, as in `offer`.
 using System;
 using System.Collections;
@@ -86,6 +86,15 @@ public partial class TestDriver
         Prove(what + " " + type, c.ContractState != was, "state " + was + " -> " + c.ContractState);
     }
 
+    // Every offered contract: ContractSystem's (stock ones, and CC's once offered) and CC's queue (no duplicate of the same object).
+    static List<Contract> OfferedContracts()
+    {
+        var all = new List<Contract>();
+        if (ContractSystem.Instance != null) all.AddRange(ContractSystem.Instance.Contracts.Where(k => k.ContractState == Contract.State.Offered));
+        foreach (Contract k in CcQueue()) if (k.ContractState == Contract.State.Offered && !all.Contains(k)) all.Add(k);
+        return all;
+    }
+
     IEnumerator ContractOffers(ConfigNode step)
     {
         string prefix = step.GetValue("prefix") ?? "";
@@ -95,12 +104,12 @@ public partial class TestDriver
         List<string> offered = null;
         for (double t = 0; t <= limit; t += 5)
         {
-            offered = CcQueue().Where(k => k.ContractState == Contract.State.Offered).Select(ContractTypeName).Where(x => x.StartsWith(prefix)).OrderBy(x => x).ToList();
+            offered = OfferedContracts().Select(ContractTypeName).Where(x => x.StartsWith(prefix)).OrderBy(x => x).ToList();
             if (want.All(w => offered.Contains(w))) break;
             yield return new WaitForSecondsRealtime(5f);
         }
         Log("   OFFERS (" + offered.Count + "): " + string.Join(" ", offered.ToArray()));
-        Log("   ACTIVE: " + string.Join(" ", ContractSystem.Instance.Contracts.Where(k => k.ContractState == Contract.State.Active).Select(ContractTypeName).Where(x => x.StartsWith(prefix)).ToArray()));
+        if (ContractSystem.Instance != null) Log("   ACTIVE: " + string.Join(" ", ContractSystem.Instance.Contracts.Where(k => k.ContractState == Contract.State.Active).Select(ContractTypeName).Where(x => x.StartsWith(prefix)).ToArray()));
         foreach (string w in want) Prove("offered " + w, offered.Contains(w), "offers: " + offered.Count);
         foreach (string u in unwanted) Prove("not offered " + u, !offered.Contains(u), "offers: " + offered.Count);
     }
